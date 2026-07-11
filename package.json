@@ -13,7 +13,8 @@
   },
   "dependencies": {
     "blessed": "0.1.0",
-    "blessed-contrib": "^4.0.0"
+    "blessed-contrib": "^4.0.0",
+    "systeminformation": "^5.31.16"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

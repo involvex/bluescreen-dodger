@@ -4,11 +4,7 @@
 
 import blessed from "blessed";
 import contrib from "blessed-contrib";
-import {
-  runPowerShellOnce,
-  spawnPowerShellStream,
-} from "./services/powershell-runner";
-import { MetricsParser } from "./parsers/metrics-parser";
+import { getSystemInfo, watchLiveMetrics } from "./services/system-service";
 import {
   createSystemInfoPanel,
   updateSystemInfoPanel,
@@ -24,12 +20,11 @@ async function runWithoutUI() {
   console.log("No TTY detected - running in headless mode...\n");
 
   console.log("Fetching system info...");
-  const systemInfoJson = await runPowerShellOnce("get-system-info.ps1");
-  const systemInfo: SystemInfo = JSON.parse(systemInfoJson);
+  const systemInfo = await getSystemInfo();
   console.log(JSON.stringify(systemInfo, null, 2));
 
-  console.log("\nFetching live metrics (3 samples with 2s timeout)...");
-  const parser = new MetricsParser();
+  console.log("\nFetching live metrics (3 samples with 3s timeout)...");
+  const metrics = watchLiveMetrics(systemInfo.totalMemory);
   let count = 0;
   let gotData = false;
 
@@ -39,45 +34,35 @@ async function runWithoutUI() {
         console.log("(timeout waiting for metrics)");
         resolve();
       }
-    }, 2000);
+    }, 3000);
   });
 
-  try {
-    const metricsStream = spawnPowerShellStream("get-metrics.ps1");
-    const streamPromise = (async () => {
-      for await (const chunk of metricsStream) {
-        for (const metrics of parser.parse(chunk)) {
-          gotData = true;
-          console.log(
-            "CPU:",
-            metrics.cpu + "%",
-            "RAM:",
-            metrics.ram.used + "/" + metrics.ram.total + " GB",
-          );
-          if (++count >= 3) {
-            console.log(
-              "\nHeadless mode complete. Run in a real terminal for full TUI.",
-            );
-            process.exit(0);
-          }
-        }
+  const streamPromise = (async () => {
+    for await (const m of metrics) {
+      gotData = true;
+      console.log(
+        "CPU:",
+        m.cpu + "%",
+        "RAM:",
+        m.ram.used + "/" + m.ram.total + " GB",
+      );
+      if (++count >= 3) {
+        console.log(
+          "\nHeadless mode complete. Run in a real terminal for full TUI.",
+        );
+        process.exit(0);
       }
-    })();
+    }
+  })();
 
-    await Promise.race([streamPromise, timeoutPromise]);
-  } catch (err: any) {
-    console.log("Metrics stream error:", err);
-  }
-
-  console.log("\nHeadless mode complete. Run in a real terminal for full TUI.");
+  await Promise.race([streamPromise, timeoutPromise]);
   process.exit(0);
 }
 
 async function main() {
   let systemInfo: SystemInfo;
   try {
-    const systemInfoJson = await runPowerShellOnce("get-system-info.ps1");
-    systemInfo = JSON.parse(systemInfoJson);
+    systemInfo = await getSystemInfo();
   } catch (err) {
     console.error("Failed to fetch system info:", err);
     process.exit(1);
@@ -140,22 +125,18 @@ async function main() {
 
   screen.render();
 
-  const parser = new MetricsParser();
   let metricsCount = 0;
-
-  const metricsStream = spawnPowerShellStream("get-metrics.ps1");
+  const metrics = watchLiveMetrics(systemInfo.totalMemory);
 
   (async () => {
     try {
-      for await (const chunk of metricsStream) {
-        for (const metrics of parser.parse(chunk)) {
-          metricsCount++;
+      for await (const m of metrics) {
+        metricsCount++;
 
-          updateCharts(cpuChart, ramChart, metrics, cpuData, ramData);
-          updateDiskTable(diskTable, metrics);
+        updateCharts(cpuChart, ramChart, m, cpuData, ramData);
+        updateDiskTable(diskTable, m);
 
-          screen.render();
-        }
+        screen.render();
       }
     } catch (err) {
       console.error("Metrics stream error:", err);
