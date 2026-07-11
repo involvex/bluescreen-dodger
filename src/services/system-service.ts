@@ -53,47 +53,38 @@ function formatUptime(seconds: number): string {
 // ─── Live Metrics ────────────────────────────────────────────────────────────
 
 /**
- * Fetches live metrics (CPU load, RAM usage, disk space, system-wide disk I/O).
+ * Fetches live metrics (CPU load, RAM usage, disk space).
  * Poll this every second for live updates.
  */
 export async function getLiveMetrics(
-  totalMemoryGB: number,
+  _totalMemoryGB: number,
 ): Promise<LiveMetrics> {
-  const [currentLoad, mem, disksIO, fsSizes] = await Promise.all([
+  const [currentLoad, mem, fsSizes, disksIO] = await Promise.all([
     si.currentLoad(),
     si.mem(),
-    si.disksIO(),
     si.fsSize(),
+    si.disksIO(),
   ]);
 
   // Build per-drive disk info from fsSize
+  // Each drive shows its own space usage + the system-wide I/O rate
   const disks: Record<string, DiskMetrics> = {};
+  const sysReadRate = disksIO?.rIO_sec ?? 0;
+  const sysWriteRate = disksIO?.wIO_sec ?? 0;
+
   for (const fs of fsSizes) {
     if (!fs.mount) continue;
-    // Normalize mount to drive letter (e.g., "C:" or "/mnt/...")
+    // Normalize mount to drive letter
     const drive = fs.mount.match(/^([A-Za-z]):/)
       ? fs.mount.replace(/:\\$/, ":").replace(/:$/, ":")
       : fs.mount;
 
     disks[drive] = {
-      reads: 0,
-      writes: 0,
-      time: 0, // systeminformation doesn't expose per-drive active time
-      latency: 0,
+      reads: sysReadRate, // system-wide rate shown for each drive
+      writes: sysWriteRate,
+      time: disksIO?.rWaitPercent ?? 0,
+      latency: disksIO?.tWaitTime ?? 0,
     };
-  }
-
-  // Add system-wide disk I/O as a special entry
-  if (disksIO && (disksIO.rIO_sec || disksIO.wIO_sec)) {
-    // Mark all drives with system-wide rates
-    for (const key of Object.keys(disks)) {
-      disks[key] = {
-        reads: disksIO.rIO_sec ?? 0,
-        writes: disksIO.wIO_sec ?? 0,
-        time: disksIO.rWaitPercent ?? 0,
-        latency: disksIO.tWaitTime ?? 0,
-      };
-    }
   }
 
   const memTotalGB = mem.total / 1024 ** 3;

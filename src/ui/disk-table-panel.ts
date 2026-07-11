@@ -4,7 +4,24 @@
 import contrib from "blessed-contrib";
 import blessed from "blessed";
 import type { LiveMetrics } from "../types/index";
-import { formatBytesPerSec, formatMs } from "../parsers/metrics-parser";
+
+function formatBytesPerSec(bytesPerSec: number): string {
+  if (bytesPerSec === 0) return "0 B/s";
+  const units = ["B/s", "KB/s", "MB/s", "GB/s"];
+  let unitIndex = 0;
+  let value = bytesPerSec;
+  while (value >= 1024 && unitIndex < units.length - 1) {
+    value /= 1024;
+    unitIndex++;
+  }
+  return `${value.toFixed(1)} ${units[unitIndex]}`;
+}
+
+function formatMs(ms: number): string {
+  if (ms === 0) return "0 ms";
+  if (ms < 1) return `${(ms * 1000).toFixed(0)} µs`;
+  return `${ms.toFixed(1)} ms`;
+}
 
 export interface DiskTablePanelOptions {
   row: number;
