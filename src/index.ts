@@ -105,21 +105,6 @@ async function main() {
     screen,
   });
 
-  const debugBox = blessed.box({
-    parent: screen,
-    top: 0,
-    left: 0,
-    width: "100%",
-    height: 1,
-    style: { fg: "yellow", bg: "black" } as any,
-    content:
-      " Terminal: " +
-      (process.stdout.columns || "unknown") +
-      "x" +
-      (process.stdout.rows || "unknown") +
-      " ",
-  });
-
   const loadingBox = blessed.box({
     parent: screen,
     top: 5,
@@ -173,10 +158,7 @@ async function main() {
   });
 
   loadingBox.destroy();
-  debugBox.destroy();
-
   screen.render();
-  console.log("TUI initialized, starting metrics...");
 
   const parser = new MetricsParser();
   let metricsCount = 0;
@@ -192,9 +174,7 @@ async function main() {
           updateCharts(cpuChart, ramChart, metrics, cpuData, ramData);
           updateDiskTable(diskTable, metrics);
 
-          if (metricsCount % 1 === 0) {
-            screen.render();
-          }
+          screen.render();
         }
       }
     } catch (err) {
@@ -202,10 +182,6 @@ async function main() {
       process.exit(1);
     }
   })();
-
-  setInterval(() => {
-    screen.render();
-  }, 500);
 }
 
 process.on("uncaughtException", (err) => {
