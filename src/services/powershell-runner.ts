@@ -15,6 +15,20 @@ export interface PowerShellOptions {
   args?: string[];
 }
 
+function getPowerShellCmd(): string {
+  try {
+    const result = spawn({
+      cmd: ["pwsh", "-Version"],
+      stdout: "pipe",
+    });
+    return "pwsh";
+  } catch {
+    return "powershell.exe";
+  }
+}
+
+const PS_CMD = "pwsh";
+
 /**
  * Spawns a PowerShell script and returns its stdout as an async iterator.
  * Use this for continuous output streams (like get-metrics.ps1).
@@ -27,7 +41,7 @@ export async function* spawnPowerShellStream(
 
   const proc = spawn({
     cmd: [
-      "powershell.exe",
+      PS_CMD,
       "-NoProfile",
       "-ExecutionPolicy",
       "Bypass",
@@ -66,7 +80,7 @@ export async function runPowerShellOnce(
 
   const proc = spawn({
     cmd: [
-      "powershell.exe",
+      PS_CMD,
       "-NoProfile",
       "-ExecutionPolicy",
       "Bypass",
@@ -77,31 +91,30 @@ export async function runPowerShellOnce(
     stderr: "pipe",
   });
 
-  const timeout = new Promise<never>((_, reject) => {
-    setTimeout(
-      () =>
-        reject(new Error(`PowerShell script timed out after ${timeoutMs}ms`)),
-      timeoutMs,
-    );
-  });
+  let killed = false;
+  const timeout = setTimeout(() => {
+    killed = true;
+    proc.kill();
+  }, timeoutMs);
 
   try {
-    const output = await Promise.race([
-      new Response(proc.stdout).text(),
-      timeout,
-    ]);
+    const output = await new Response(proc.stdout).text();
     const exitCode = await proc.exited;
 
-    if (exitCode !== 0) {
+    if (exitCode !== 0 && !killed) {
       const error = await new Response(proc.stderr).text();
       throw new Error(
         `PowerShell script failed with exit code ${exitCode}: ${error}`,
       );
     }
 
+    if (killed) {
+      throw new Error(`PowerShell script timed out after ${timeoutMs}ms`);
+    }
+
     return output.trim();
   } finally {
-    proc.kill();
+    clearTimeout(timeout);
   }
 }
 
@@ -111,7 +124,7 @@ export async function runPowerShellOnce(
 export async function runPowerShellCommand(command: string): Promise<string> {
   const proc = spawn({
     cmd: [
-      "powershell.exe",
+      PS_CMD,
       "-NoProfile",
       "-ExecutionPolicy",
       "Bypass",
