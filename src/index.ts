@@ -128,20 +128,25 @@ async function main() {
     height: 3,
     border: { type: "line", fg: "cyan" } as any,
     style: { fg: "green", bg: "black" } as any,
-    content: "{center}Loading bluescreen-dodger...{/center}",
+    content: "{center}Loading (fetching info)...{/center}",
   });
   screen.render();
 
   let systemInfo: SystemInfo;
   try {
+    loadingBox.setContent("{center}Loading (running PS)...{/center}");
+    screen.render();
     const systemInfoJson = await runPowerShellOnce("get-system-info.ps1");
+    loadingBox.setContent("{center}Loading (parsing)...{/center}");
+    screen.render();
     systemInfo = JSON.parse(systemInfoJson);
   } catch (err) {
     console.error("Failed to fetch system info:", err);
     process.exit(1);
   }
 
-  loadingBox.destroy();
+  loadingBox.setContent("{center}Creating panels...{/center}");
+  screen.render();
 
   const systemPanel = createSystemInfoPanel(screen, {
     row: 0,
@@ -167,7 +172,11 @@ async function main() {
     colSpan: 12,
   });
 
+  loadingBox.destroy();
+  debugBox.destroy();
+
   screen.render();
+  console.log("TUI initialized, starting metrics...");
 
   const parser = new MetricsParser();
   let metricsCount = 0;
