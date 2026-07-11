@@ -24,7 +24,7 @@ function cleanup(...files: string[]) {
 
 /**
  * Runs a PowerShell script once and returns the full output as a string.
- * Uses a temp file to avoid pipe deadlocks on Windows.
+ * Uses temp file to avoid pipe deadlocks on Windows.
  */
 export async function runPowerShellOnce(
   script: string,
@@ -38,35 +38,46 @@ export async function runPowerShellOnce(
 
   const stamp = Date.now();
   const outFile = resolve(TEMP_DIR, `out_${stamp}.txt`);
-  const errFile = resolve(TEMP_DIR, `err_${stamp}.txt`);
 
-  // Use Out-File to capture both stdout and stderr to files
-  const psCommand = `& '${fullPath}' 1> '${outFile}' 2> '${errFile}'`;
-
+  // Launch pwsh directly with -File (no -Command, no redirection)
+  // Script writes directly to the temp file
   const proc = spawn({
     cmd: [
       PS_CMD,
       "-NoProfile",
       "-ExecutionPolicy",
       "Bypass",
-      "-Command",
-      psCommand,
+      "-File",
+      fullPath,
+      outFile,
     ],
-    stdout: "ignore",
-    stderr: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
   });
 
-  const exitCode = await proc.exited;
+  const [exitCode, stdout] = await Promise.all([
+    proc.exited,
+    new Response(proc.stdout).text(),
+  ]);
 
-  if (exitCode !== 0) {
-    const error = existsSync(errFile) ? readFileSync(errFile, "utf-8") : "";
-    const combined = existsSync(outFile) ? readFileSync(outFile, "utf-8") : "";
-    cleanup(outFile, errFile);
-    throw new Error(`PowerShell failed (${exitCode}): ${error || combined}`);
+  if (exitCode === 143) {
+    throw new Error(`PowerShell script timed out after ${timeoutMs}ms`);
   }
 
-  const output = existsSync(outFile) ? readFileSync(outFile, "utf-8") : "";
-  cleanup(outFile, errFile);
+  if (exitCode !== 0) {
+    const err = await new Response(proc.stderr).text();
+    throw new Error(`PowerShell script failed (${exitCode}): ${err}`);
+  }
+
+  // Script outputs the path to the temp file as its only stdout line
+  const tempPath = stdout.trim();
+
+  if (!existsSync(tempPath)) {
+    throw new Error(`Script did not create output file: ${tempPath}`);
+  }
+
+  const output = readFileSync(tempPath, "utf-8");
+  cleanup(tempPath);
   return output.trim();
 }
 
