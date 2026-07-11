@@ -74,7 +74,7 @@ async function runWithoutUI() {
 }
 
 async function main() {
-  let screen;
+  let screen: blessed.Widgets.Screen | undefined;
 
   try {
     screen = blessed.screen({
@@ -82,13 +82,14 @@ async function main() {
       autoPadding: true,
       title: "bluescreen-dodger",
       fullUnicode: true,
-      style: {
-        bg: "black",
-        fg: "green",
-      },
     });
   } catch (err) {
     console.error("Cannot initialize TUI:", (err as Error).message);
+    await runWithoutUI();
+    return;
+  }
+
+  if (!screen) {
     await runWithoutUI();
     return;
   }
@@ -103,15 +104,14 @@ async function main() {
     screen,
   });
 
-  console.log("Initializing bluescreen-dodger...");
-
-  console.log("Fetching system info...");
-  const systemInfoJson = await runPowerShellOnce("get-system-info.ps1");
-  const systemInfo: SystemInfo = JSON.parse(systemInfoJson);
-
-  console.log("  Hostname: " + systemInfo.hostname);
-  console.log("  OS: " + systemInfo.os);
-  console.log("  CPU: " + systemInfo.cpu);
+  let systemInfo: SystemInfo;
+  try {
+    const systemInfoJson = await runPowerShellOnce("get-system-info.ps1");
+    systemInfo = JSON.parse(systemInfoJson);
+  } catch (err) {
+    console.error("Failed to fetch system info:", err);
+    process.exit(1);
+  }
 
   const systemPanel = createSystemInfoPanel(screen, {
     row: 0,
@@ -138,8 +138,6 @@ async function main() {
   });
 
   screen.render();
-
-  console.log("Starting metrics stream...");
 
   const parser = new MetricsParser();
   let metricsCount = 0;
