@@ -1,7 +1,7 @@
 // services/powershell-runner.ts
 // Wraps PowerShell script execution via Bun.spawn
 
-import { spawn, spawnSync } from "bun";
+import { spawn } from "bun";
 import { dirname, resolve } from "path";
 import { fileURLToPath } from "url";
 
@@ -14,7 +14,6 @@ const PS_CMD = "powershell.exe";
 
 /**
  * Runs a PowerShell script once and returns the full output as a string.
- * Uses Bun.spawnSync for reliable synchronous execution on Windows.
  */
 export async function runPowerShellOnce(
   script: string,
@@ -22,7 +21,7 @@ export async function runPowerShellOnce(
 ): Promise<string> {
   const fullPath = resolve(SCRIPTS_DIR, script);
 
-  const proc = spawnSync({
+  const proc = spawn({
     cmd: [
       PS_CMD,
       "-NoProfile",
@@ -31,18 +30,44 @@ export async function runPowerShellOnce(
       "-File",
       fullPath,
     ],
+    stdout: "pipe",
+    stderr: "pipe",
   });
 
-  const output = proc.stdout.toString().trim();
+  let killed = false;
+  const timer = setTimeout(() => {
+    killed = true;
+    proc.kill();
+  }, timeoutMs);
 
-  if (proc.exitCode !== 0) {
-    const err = proc.stderr.toString().trim();
-    throw new Error(
-      `PowerShell script failed with exit code ${proc.exitCode}: ${err}`,
-    );
+  try {
+    const [exitCode, output] = await Promise.all([
+      proc.exited,
+      new Response(proc.stdout).text(),
+    ]);
+
+    clearTimeout(timer);
+
+    if (killed) {
+      throw new Error(`PowerShell script timed out after ${timeoutMs}ms`);
+    }
+
+    if (exitCode === 143) {
+      throw new Error(
+        `PowerShell script timed out after ${timeoutMs}ms (SIGTERM)`,
+      );
+    }
+
+    if (exitCode !== 0) {
+      const err = await new Response(proc.stderr).text();
+      throw new Error(`PowerShell script failed (${exitCode}): ${err}`);
+    }
+
+    return output.trim();
+  } catch (e) {
+    clearTimeout(timer);
+    throw e;
   }
-
-  return output;
 }
 
 /**
