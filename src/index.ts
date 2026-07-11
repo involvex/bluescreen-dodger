@@ -17,31 +17,92 @@ import { createChartsPanel, updateCharts } from "./ui/charts-panel";
 import { createDiskTablePanel, updateDiskTable } from "./ui/disk-table-panel";
 import type { SystemInfo } from "./types/index";
 
-const screen = blessed.screen({
-  smartCSR: true,
-  autoPadding: true,
-  title: "bluescreen-dodger",
-  fullUnicode: true,
-  style: {
-    bg: "black",
-    fg: "green",
-  },
-});
-
-screen.key(["C-c", "q", "escape"], () => {
-  process.exit(0);
-});
-
-void new contrib.grid({
-  rows: 12,
-  cols: 12,
-  screen,
-});
-
 const cpuData: [number, number][] = [];
 const ramData: [number, number][] = [];
 
+async function runWithoutUI() {
+  console.log("No TTY detected - running in headless mode...\n");
+
+  console.log("Fetching system info...");
+  const systemInfoJson = await runPowerShellOnce("get-system-info.ps1");
+  const systemInfo: SystemInfo = JSON.parse(systemInfoJson);
+  console.log(JSON.stringify(systemInfo, null, 2));
+
+  console.log("\nFetching live metrics (3 samples with 2s timeout)...");
+  const parser = new MetricsParser();
+  let count = 0;
+  let gotData = false;
+
+  const timeoutPromise = new Promise<void>((resolve) => {
+    setTimeout(() => {
+      if (!gotData) {
+        console.log("(timeout waiting for metrics)");
+        resolve();
+      }
+    }, 2000);
+  });
+
+  try {
+    const metricsStream = spawnPowerShellStream("get-metrics.ps1");
+    const streamPromise = (async () => {
+      for await (const chunk of metricsStream) {
+        for (const metrics of parser.parse(chunk)) {
+          gotData = true;
+          console.log(
+            "CPU:",
+            metrics.cpu + "%",
+            "RAM:",
+            metrics.ram.used + "/" + metrics.ram.total + " GB",
+          );
+          if (++count >= 3) {
+            console.log(
+              "\nHeadless mode complete. Run in a real terminal for full TUI.",
+            );
+            process.exit(0);
+          }
+        }
+      }
+    })();
+
+    await Promise.race([streamPromise, timeoutPromise]);
+  } catch (err: any) {
+    console.log("Metrics stream error:", err);
+  }
+
+  console.log("\nHeadless mode complete. Run in a real terminal for full TUI.");
+  process.exit(0);
+}
+
 async function main() {
+  let screen;
+
+  try {
+    screen = blessed.screen({
+      smartCSR: true,
+      autoPadding: true,
+      title: "bluescreen-dodger",
+      fullUnicode: true,
+      style: {
+        bg: "black",
+        fg: "green",
+      },
+    });
+  } catch (err) {
+    console.error("Cannot initialize TUI:", (err as Error).message);
+    await runWithoutUI();
+    return;
+  }
+
+  screen.key(["C-c", "q", "escape"], () => {
+    process.exit(0);
+  });
+
+  void new contrib.grid({
+    rows: 12,
+    cols: 12,
+    screen,
+  });
+
   console.log("Initializing bluescreen-dodger...");
 
   console.log("Fetching system info...");
