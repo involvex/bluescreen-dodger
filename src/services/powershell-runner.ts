@@ -4,33 +4,27 @@
 import { spawn } from "bun";
 import { dirname, resolve } from "path";
 import { fileURLToPath } from "url";
+import { unlinkSync, readFileSync, existsSync, mkdirSync } from "fs";
 
 const SCRIPTS_DIR = resolve(
   dirname(fileURLToPath(import.meta.url)),
   "../../scripts",
 );
+const TEMP_DIR = resolve(SCRIPTS_DIR, "../.tmp");
 
 const PS_CMD = "pwsh";
 
-/**
- * Reads a ReadableStream to a string.
- */
-async function streamToString(
-  stream: ReadableStream<Uint8Array>,
-): Promise<string> {
-  const reader = stream.getReader();
-  const chunks: Uint8Array[] = [];
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
+function cleanup(...files: string[]) {
+  for (const f of files) {
+    try {
+      unlinkSync(f);
+    } catch {}
   }
-  reader.releaseLock();
-  return new TextDecoder().decode(Buffer.concat(chunks));
 }
 
 /**
  * Runs a PowerShell script once and returns the full output as a string.
+ * Uses a temp file to avoid pipe deadlocks on Windows.
  */
 export async function runPowerShellOnce(
   script: string,
@@ -38,48 +32,42 @@ export async function runPowerShellOnce(
 ): Promise<string> {
   const fullPath = resolve(SCRIPTS_DIR, script);
 
+  if (!existsSync(TEMP_DIR)) {
+    mkdirSync(TEMP_DIR, { recursive: true });
+  }
+
+  const stamp = Date.now();
+  const outFile = resolve(TEMP_DIR, `out_${stamp}.txt`);
+  const errFile = resolve(TEMP_DIR, `err_${stamp}.txt`);
+
+  // Use Out-File to capture both stdout and stderr to files
+  const psCommand = `& '${fullPath}' 1> '${outFile}' 2> '${errFile}'`;
+
   const proc = spawn({
     cmd: [
       PS_CMD,
       "-NoProfile",
       "-ExecutionPolicy",
       "Bypass",
-      "-File",
-      fullPath,
+      "-Command",
+      psCommand,
     ],
-    stdout: "pipe",
-    stderr: "pipe",
+    stdout: "ignore",
+    stderr: "ignore",
   });
 
-  const timer = setTimeout(() => {
-    proc.kill();
-  }, timeoutMs);
+  const exitCode = await proc.exited;
 
-  try {
-    const outputPromise = streamToString(proc.stdout!);
-    const stderrPromise = streamToString(proc.stderr!);
-    const exitPromise = proc.exited;
-
-    const [output, stderr, exitCode] = await Promise.all([
-      outputPromise,
-      stderrPromise,
-      exitPromise,
-    ]);
-
-    if (exitCode === 143) {
-      throw new Error(`PowerShell script timed out after ${timeoutMs}ms`);
-    }
-
-    if (exitCode !== 0) {
-      throw new Error(
-        `PowerShell script failed with exit code ${exitCode}: ${stderr}`,
-      );
-    }
-
-    return output.trim();
-  } finally {
-    clearTimeout(timer);
+  if (exitCode !== 0) {
+    const error = existsSync(errFile) ? readFileSync(errFile, "utf-8") : "";
+    const combined = existsSync(outFile) ? readFileSync(outFile, "utf-8") : "";
+    cleanup(outFile, errFile);
+    throw new Error(`PowerShell failed (${exitCode}): ${error || combined}`);
   }
+
+  const output = existsSync(outFile) ? readFileSync(outFile, "utf-8") : "";
+  cleanup(outFile, errFile);
+  return output.trim();
 }
 
 /**
