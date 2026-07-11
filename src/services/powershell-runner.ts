@@ -54,7 +54,10 @@ export async function* spawnPowerShellStream(
  * Runs a PowerShell script once and returns the full output as a string.
  * Use for one-shot scripts like get-system-info.ps1.
  */
-export async function runPowerShellOnce(script: string): Promise<string> {
+export async function runPowerShellOnce(
+  script: string,
+  timeoutMs = 5000,
+): Promise<string> {
   const fullPath = resolve(SCRIPTS_DIR, script);
 
   const proc = spawn({
@@ -70,17 +73,32 @@ export async function runPowerShellOnce(script: string): Promise<string> {
     stderr: "pipe",
   });
 
-  const output = await new Response(proc.stdout).text();
-  const exitCode = await proc.exited;
-
-  if (exitCode !== 0) {
-    const error = await new Response(proc.stderr).text();
-    throw new Error(
-      `PowerShell script failed with exit code ${exitCode}: ${error}`,
+  const timeout = new Promise<never>((_, reject) => {
+    setTimeout(
+      () =>
+        reject(new Error(`PowerShell script timed out after ${timeoutMs}ms`)),
+      timeoutMs,
     );
-  }
+  });
 
-  return output.trim();
+  try {
+    const output = await Promise.race([
+      new Response(proc.stdout).text(),
+      timeout,
+    ]);
+    const exitCode = await proc.exited;
+
+    if (exitCode !== 0) {
+      const error = await new Response(proc.stderr).text();
+      throw new Error(
+        `PowerShell script failed with exit code ${exitCode}: ${error}`,
+      );
+    }
+
+    return output.trim();
+  } finally {
+    proc.kill();
+  }
 }
 
 /**

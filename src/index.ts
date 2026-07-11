@@ -74,6 +74,15 @@ async function runWithoutUI() {
 }
 
 async function main() {
+  let systemInfo: SystemInfo;
+  try {
+    const systemInfoJson = await runPowerShellOnce("get-system-info.ps1");
+    systemInfo = JSON.parse(systemInfoJson);
+  } catch (err) {
+    console.error("Failed to fetch system info:", err);
+    process.exit(1);
+  }
+
   let screen: blessed.Widgets.Screen | undefined;
 
   try {
@@ -105,34 +114,6 @@ async function main() {
     screen,
   });
 
-  const loadingBox = blessed.box({
-    parent: screen,
-    top: 5,
-    left: 5,
-    width: 30,
-    height: 3,
-    border: { type: "line", fg: "cyan" } as any,
-    style: { fg: "green", bg: "black" } as any,
-    content: "{center}Loading (fetching info)...{/center}",
-  });
-  screen.render();
-
-  let systemInfo: SystemInfo;
-  try {
-    loadingBox.setContent("{center}Loading (running PS)...{/center}");
-    screen.render();
-    const systemInfoJson = await runPowerShellOnce("get-system-info.ps1");
-    loadingBox.setContent("{center}Loading (parsing)...{/center}");
-    screen.render();
-    systemInfo = JSON.parse(systemInfoJson);
-  } catch (err) {
-    console.error("Failed to fetch system info:", err);
-    process.exit(1);
-  }
-
-  loadingBox.setContent("{center}Creating panels...{/center}");
-  screen.render();
-
   const systemPanel = createSystemInfoPanel(screen, {
     row: 0,
     col: 0,
@@ -157,7 +138,6 @@ async function main() {
     colSpan: 12,
   });
 
-  loadingBox.destroy();
   screen.render();
 
   const parser = new MetricsParser();
