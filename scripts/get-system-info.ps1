@@ -1,10 +1,8 @@
 # get-system-info.ps1
 # Fetches static system information (winfetch-style)
-# Writes JSON to a file path passed as the first argument
+# Outputs JSON to stdout once and exits
 
 $ErrorActionPreference = "SilentlyContinue"
-
-$outFile = $args[0]
 
 # OS Info
 $os = Get-CimInstance Win32_OperatingSystem
@@ -41,4 +39,4 @@ $result = @{
     totalMemory  = $totalMemGB
 }
 
-$result | ConvertTo-Json -Compress | Set-Content -Path $outFile -Encoding UTF8
+$result | ConvertTo-Json -Compress

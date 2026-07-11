@@ -1,0 +1,1 @@
+{"os":"Microsoft Windows 11 Enterprise 64-Bit","cpuCores":6,"hostname":"INVOLVEX","motherboard":"ASUSTeK COMPUTER INC. PRIME B450-PLUS","cpuThreads":12,"uptime":"0h 0m","gpu":"AMD Radeon RX 6600","kernel":"26200","cpu":"AMD Ryzen 5 5600X 6-Core Processor             ","shell":"cmd.exe","totalMemory":31.91}

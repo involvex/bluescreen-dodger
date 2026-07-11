@@ -1,30 +1,20 @@
 // services/powershell-runner.ts
 // Wraps PowerShell script execution via Bun.spawn
 
-import { spawn } from "bun";
+import { spawn, spawnSync } from "bun";
 import { dirname, resolve } from "path";
 import { fileURLToPath } from "url";
-import { unlinkSync, readFileSync, existsSync, mkdirSync } from "fs";
 
 const SCRIPTS_DIR = resolve(
   dirname(fileURLToPath(import.meta.url)),
   "../../scripts",
 );
-const TEMP_DIR = resolve(SCRIPTS_DIR, "../.tmp");
 
 const PS_CMD = "pwsh";
 
-function cleanup(...files: string[]) {
-  for (const f of files) {
-    try {
-      unlinkSync(f);
-    } catch {}
-  }
-}
-
 /**
  * Runs a PowerShell script once and returns the full output as a string.
- * Uses temp file to avoid pipe deadlocks on Windows.
+ * Uses Bun.spawnSync for reliable synchronous execution on Windows.
  */
 export async function runPowerShellOnce(
   script: string,
@@ -32,16 +22,7 @@ export async function runPowerShellOnce(
 ): Promise<string> {
   const fullPath = resolve(SCRIPTS_DIR, script);
 
-  if (!existsSync(TEMP_DIR)) {
-    mkdirSync(TEMP_DIR, { recursive: true });
-  }
-
-  const stamp = Date.now();
-  const outFile = resolve(TEMP_DIR, `out_${stamp}.txt`);
-
-  // Launch pwsh directly with -File (no -Command, no redirection)
-  // Script writes directly to the temp file
-  const proc = spawn({
+  const proc = spawnSync({
     cmd: [
       PS_CMD,
       "-NoProfile",
@@ -49,36 +30,19 @@ export async function runPowerShellOnce(
       "Bypass",
       "-File",
       fullPath,
-      outFile,
     ],
-    stdout: "pipe",
-    stderr: "pipe",
   });
 
-  const [exitCode, stdout] = await Promise.all([
-    proc.exited,
-    new Response(proc.stdout).text(),
-  ]);
+  const output = proc.stdout.toString().trim();
 
-  if (exitCode === 143) {
-    throw new Error(`PowerShell script timed out after ${timeoutMs}ms`);
+  if (proc.exitCode !== 0) {
+    const err = proc.stderr.toString().trim();
+    throw new Error(
+      `PowerShell script failed with exit code ${proc.exitCode}: ${err}`,
+    );
   }
 
-  if (exitCode !== 0) {
-    const err = await new Response(proc.stderr).text();
-    throw new Error(`PowerShell script failed (${exitCode}): ${err}`);
-  }
-
-  // Script outputs the path to the temp file as its only stdout line
-  const tempPath = stdout.trim();
-
-  if (!existsSync(tempPath)) {
-    throw new Error(`Script did not create output file: ${tempPath}`);
-  }
-
-  const output = readFileSync(tempPath, "utf-8");
-  cleanup(tempPath);
-  return output.trim();
+  return output;
 }
 
 /**
