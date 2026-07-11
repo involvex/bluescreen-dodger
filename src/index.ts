@@ -79,9 +79,10 @@ async function main() {
   try {
     screen = blessed.screen({
       smartCSR: true,
-      autoPadding: true,
+      autoPadding: false,
       title: "bluescreen-dodger",
       fullUnicode: true,
+      dockBorders: true,
     });
   } catch (err) {
     console.error("Cannot initialize TUI:", (err as Error).message);
@@ -104,6 +105,33 @@ async function main() {
     screen,
   });
 
+  const debugBox = blessed.box({
+    parent: screen,
+    top: 0,
+    left: 0,
+    width: "100%",
+    height: 1,
+    style: { fg: "yellow", bg: "black" } as any,
+    content:
+      " Terminal: " +
+      (process.stdout.columns || "unknown") +
+      "x" +
+      (process.stdout.rows || "unknown") +
+      " ",
+  });
+
+  const loadingBox = blessed.box({
+    parent: screen,
+    top: 5,
+    left: 5,
+    width: 30,
+    height: 3,
+    border: { type: "line", fg: "cyan" } as any,
+    style: { fg: "green", bg: "black" } as any,
+    content: "{center}Loading bluescreen-dodger...{/center}",
+  });
+  screen.render();
+
   let systemInfo: SystemInfo;
   try {
     const systemInfoJson = await runPowerShellOnce("get-system-info.ps1");
@@ -112,6 +140,8 @@ async function main() {
     console.error("Failed to fetch system info:", err);
     process.exit(1);
   }
+
+  loadingBox.destroy();
 
   const systemPanel = createSystemInfoPanel(screen, {
     row: 0,
