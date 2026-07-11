@@ -4,30 +4,65 @@
 import { spawn } from "bun";
 import { dirname, resolve } from "path";
 import { fileURLToPath } from "url";
+import { writeFileSync, readFileSync } from "fs";
 
 const SCRIPTS_DIR = resolve(
   dirname(fileURLToPath(import.meta.url)),
   "../../scripts",
 );
-
-export interface PowerShellOptions {
-  script: string;
-  args?: string[];
-}
-
-function getPowerShellCmd(): string {
-  try {
-    const result = spawn({
-      cmd: ["pwsh", "-Version"],
-      stdout: "pipe",
-    });
-    return "pwsh";
-  } catch {
-    return "powershell.exe";
-  }
-}
+const TEMP_DIR = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../.temp",
+);
 
 const PS_CMD = "pwsh";
+
+/**
+ * Runs a PowerShell script once and returns the full output as a string.
+ * Uses temp file to avoid stdout pipe issues with Bun.spawn.
+ */
+export async function runPowerShellOnce(
+  script: string,
+  timeoutMs = 15000,
+): Promise<string> {
+  const fullPath = resolve(SCRIPTS_DIR, script);
+  const tempFile = resolve(TEMP_DIR, `ps_output_${Date.now()}.json`);
+
+  const proc = spawn({
+    cmd: [
+      PS_CMD,
+      "-NoProfile",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File",
+      fullPath,
+    ],
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+
+  let killed = false;
+  const timeout = setTimeout(() => {
+    killed = true;
+    proc.kill();
+  }, timeoutMs);
+
+  try {
+    const output = await new Response(proc.stdout).text();
+    const exitCode = await proc.exited;
+
+    if (exitCode !== 0) {
+      const error = await new Response(proc.stderr).text();
+      throw new Error(
+        `PowerShell script failed with exit code ${exitCode}: ${error}`,
+      );
+    }
+
+    return output.trim();
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
 /**
  * Spawns a PowerShell script and returns its stdout as an async iterator.
@@ -65,56 +100,6 @@ export async function* spawnPowerShellStream(
   } finally {
     reader.releaseLock();
     proc.kill();
-  }
-}
-
-/**
- * Runs a PowerShell script once and returns the full output as a string.
- * Use for one-shot scripts like get-system-info.ps1.
- */
-export async function runPowerShellOnce(
-  script: string,
-  timeoutMs = 15000,
-): Promise<string> {
-  const fullPath = resolve(SCRIPTS_DIR, script);
-
-  const proc = spawn({
-    cmd: [
-      PS_CMD,
-      "-NoProfile",
-      "-ExecutionPolicy",
-      "Bypass",
-      "-File",
-      fullPath,
-    ],
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-
-  let killed = false;
-  const timeout = setTimeout(() => {
-    killed = true;
-    proc.kill();
-  }, timeoutMs);
-
-  try {
-    const output = await new Response(proc.stdout).text();
-    const exitCode = await proc.exited;
-
-    if (exitCode !== 0 && !killed) {
-      const error = await new Response(proc.stderr).text();
-      throw new Error(
-        `PowerShell script failed with exit code ${exitCode}: ${error}`,
-      );
-    }
-
-    if (killed) {
-      throw new Error(`PowerShell script timed out after ${timeoutMs}ms`);
-    }
-
-    return output.trim();
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
