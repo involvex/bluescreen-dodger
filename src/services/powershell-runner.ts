@@ -2,9 +2,13 @@
 // Wraps PowerShell script execution via Bun.spawn
 
 import { spawn } from "bun";
-import { resolve } from "path";
+import { dirname, resolve } from "path";
+import { fileURLToPath } from "url";
 
-const SCRIPTS_DIR = resolve(import.meta.dir, "../../scripts");
+const SCRIPTS_DIR = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../scripts",
+);
 
 export interface PowerShellOptions {
   script: string;
@@ -56,7 +60,7 @@ export async function* spawnPowerShellStream(
  */
 export async function runPowerShellOnce(
   script: string,
-  timeoutMs = 5000,
+  timeoutMs = 15000,
 ): Promise<string> {
   const fullPath = resolve(SCRIPTS_DIR, script);
 
