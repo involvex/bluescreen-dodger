@@ -10,7 +10,7 @@ const SCRIPTS_DIR = resolve(
   "../../scripts",
 );
 
-const PS_CMD = "pwsh";
+const PS_CMD = "powershell.exe";
 
 /**
  * Runs a PowerShell script once and returns the full output as a string.
