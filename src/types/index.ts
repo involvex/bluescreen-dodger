@@ -1,6 +1,9 @@
 // types/index.ts
 // TypeScript interfaces for bluescreen-dodger
 
+export type ViewId =
+  "menu" | "dashboard" | "task-manager" | "disk-io" | "speed-test" | "system-info";
+
 export interface SystemInfo {
   hostname: string;
   os: string;
@@ -12,36 +15,74 @@ export interface SystemInfo {
   gpu: string;
   motherboard: string;
   shell: string;
-  totalMemory: number; // GB
+  totalMemory: number;
+  user: string;
 }
 
 export interface DiskMetrics {
-  reads: number; // bytes/sec
-  writes: number; // bytes/sec
-  time: number; // % Active Time
-  latency: number; // ms
+  drive: string;
+  label: string;
+  capacity: string;
+  reads: number;
+  writes: number;
+  time: number;
+  latency: number;
+}
+
+export interface RamMetrics {
+  used: number;
+  total: number;
+  pct: number;
+  swapUsed: number;
+  swapTotal: number;
+  swapPct: number;
+}
+
+export interface NetworkMetrics {
+  inBytesPerSecond: number;
+  outBytesPerSecond: number;
 }
 
 export interface LiveMetrics {
   timestamp: string;
-  cpu: number; // % CPU usage
-  ram: {
-    used: number; // GB used
-    total: number; // GB total
-    pct: number; // % used
-  };
-  disks: Record<string, DiskMetrics>;
+  cpu: number;
+  perCore: number[];
+  ram: RamMetrics;
+  disks: DiskMetrics[];
+  network: NetworkMetrics;
 }
 
-export interface DiskRow {
-  drive: string;
-  readBps: number;
-  writeBps: number;
-  activeTime: number;
-  latencyMs: number;
+export interface ProcessRow {
+  pid: number;
+  name: string;
+  cpu: number;
+  mem: number;
+  user: string;
+  ports: string;
 }
 
-export interface ChartDataPoint {
-  value: number;
-  time: number;
+export type ProcessSortField = "pid" | "cpu" | "mem" | "name";
+
+export interface SpeedTestState {
+  phase: "idle" | "ping" | "download" | "upload" | "done" | "error";
+  ping: string | number;
+  download: string | number;
+  upload: string | number;
+  error?: string;
 }
+
+export interface DashboardPanelVisibility {
+  cpu: boolean;
+  mem: boolean;
+  net: boolean;
+  disk: boolean;
+  procs: boolean;
+}
+
+export const DEFAULT_DASHBOARD_PANELS: DashboardPanelVisibility = {
+  cpu: true,
+  mem: true,
+  net: true,
+  disk: true,
+  procs: true,
+};

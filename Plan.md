@@ -42,7 +42,6 @@
 * **Top Right Panel (Graphen):** Line-Charts für CPU- und RAM-Verlauf.
 * **Bottom Panel (Disk Manager):** Table-Komponente für Laufwerke. Spalten: Laufwerk (z.B. `I:`), Name, Kapazität, Read/s, Write/s, Aktive Zeit (%), Antwortzeit (ms).
 
----
 
 ### References
 - https://github.com/involvex/gtop

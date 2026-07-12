@@ -5,7 +5,7 @@ export default tseslint.config(
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ["src/**/*.{ts,tsx}"],
+    files: ["src/**/*.{ts,tsx}", "bin/**/*.{ts,tsx}"],
     languageOptions: {
       parserOptions: {
         project: "./tsconfig.json",
@@ -21,5 +21,5 @@ export default tseslint.config(
   },
   {
     ignores: ["node_modules/", "dist/", "*.js"],
-  }
+  },
 );

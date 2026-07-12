@@ -1,27 +1,67 @@
 {
-  "name": "bluescreen-dodger",
+  "name": "@involvex/bluescreen-dodger",
   "version": "1.0.0",
-  "description": "Windows TUI combining winfetch and gtop with detailed disk metrics",
-  "main": "src/index.ts",
+  "description": "Windows TUI combining winfetch-style system info, gtop-like dashboard, Task Manager, disk I/O, and inline speed test",
   "type": "module",
+  "main": "src/index.ts",
+  "bin": {
+    "bluescreen-dodger": "./bin/bluescreen-dodger.ts"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "README.md"
+  ],
   "scripts": {
     "start": "bun run src/index.ts",
     "dev": "bun run src/index.ts",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src",
-    "format": "eslint src --fix"
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write \"src/**/*.ts\" \"bin/**/*.ts\" \"eslint.config.mjs\"",
+    "format:check": "prettier --check \"src/**/*.ts\" \"bin/**/*.ts\" \"eslint.config.mjs\"",
+    "check": "bun run typecheck && bun run lint && bun run format:check"
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/involvex/bluescreen-dodger.git"
+  },
+  "keywords": [
+    "windows",
+    "tui",
+    "system-monitor",
+    "dashboard",
+    "task-manager",
+    "disk-io",
+    "speed-test",
+    "blessed",
+    "bun"
+  ],
+  "author": "involvex",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/involvex/bluescreen-dodger/issues"
+  },
+  "homepage": "https://github.com/involvex/bluescreen-dodger#readme",
   "dependencies": {
-    "blessed": "0.1.0",
-    "blessed-contrib": "^4.0.0",
-    "systeminformation": "^5.31.16"
+    "@bun-win32/sysmon": "^2.0.1",
+    "blessed": "^0.1.81",
+    "blessed-contrib": "^4.11.0",
+    "fkill": "^10.0.3",
+    "round-to": "^7.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/blessed": "^0.1.0",
+    "@types/fkill": "^6.0.1",
     "bun-types": "^1.3.14",
     "eslint": "^10.7.0",
+    "prettier": "^3.8.1",
+    "typescript": "^5.9.3",
     "typescript-eslint": "^8.63.0"
+  },
+  "engines": {
+    "bun": ">=1.0.0"
   },
   "os": [
     "win32"

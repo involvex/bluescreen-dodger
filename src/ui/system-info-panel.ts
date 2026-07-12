@@ -1,48 +1,13 @@
 // ui/system-info-panel.ts
-// Left panel - displays static system info in winfetch style
+// winfetch-style system info content
 
 import blessed from "blessed";
-import type { SystemInfo } from "../types/index";
-
-export interface SystemInfoPanelOptions {
-  row: number;
-  col: number;
-  rowSpan: number;
-  colSpan: number;
-}
+import type { SystemInfo } from "../types/index.ts";
 
 /**
- * Creates the left-side system info panel (winfetch style).
+ * Formats system info as blessed tagged string lines.
  */
-export function createSystemInfoPanel(
-  screen: blessed.Widgets.Screen,
-  options: SystemInfoPanelOptions,
-): blessed.Widgets.BoxElement {
-  const panel = blessed.box({
-    parent: screen,
-    row: options.row,
-    col: options.col,
-    rowSpan: options.rowSpan,
-    colSpan: options.colSpan,
-    border: { type: "line", fg: "cyan" },
-    style: {
-      fg: "green",
-      bg: "black",
-      border: { fg: "cyan" },
-    },
-    tags: true,
-  } as any);
-
-  return panel;
-}
-
-/**
- * Updates the system info panel content with formatted data.
- */
-export function updateSystemInfoPanel(
-  panel: blessed.Widgets.BoxElement,
-  info: SystemInfo,
-): void {
+export function formatSystemInfoContent(info: SystemInfo): string {
   const lines: string[] = [
     "{bold}{cyan-fg}■{/cyan-fg} {bold}{green-fg}" +
       info.hostname +
@@ -51,6 +16,7 @@ export function updateSystemInfoPanel(
     "{cyan-fg}OS{/cyan-fg}     {green-fg}" + info.os + "{/green-fg}",
     "{cyan-fg}Kernel{/cyan-fg}  {green-fg}" + info.kernel + "{/green-fg}",
     "{cyan-fg}Uptime{/cyan-fg}  {green-fg}" + info.uptime + "{/green-fg}",
+    "{cyan-fg}User{/cyan-fg}    {green-fg}" + info.user + "{/green-fg}",
     "",
     "{cyan-fg}CPU{/cyan-fg}     {green-fg}" + info.cpu + "{/green-fg}",
     "{cyan-fg}Cores{/cyan-fg}   {green-fg}" +
@@ -61,14 +27,34 @@ export function updateSystemInfoPanel(
     "",
     "{cyan-fg}GPU{/cyan-fg}     {green-fg}" + info.gpu + "{/green-fg}",
     "",
-    "{cyan-fg}Motherboard{/cyan-fg}",
+    "{cyan-fg}Board{/cyan-fg}",
     "{green-fg}" + info.motherboard + "{/green-fg}",
     "",
     "{cyan-fg}Shell{/cyan-fg}   {green-fg}" + info.shell + "{/green-fg}",
-    "{cyan-fg}Memory{/cyan-fg}  {green-fg}" +
-      info.totalMemory +
-      " GB{/green-fg}",
+    "{cyan-fg}Memory{/cyan-fg}  {green-fg}" + info.totalMemory + " GB{/green-fg}",
   ];
+  return lines.join("\n");
+}
 
-  panel.setContent(lines.join("\n"));
+/**
+ * Creates a full-screen system info box on the grid.
+ */
+export function createSystemInfoBox(
+  grid: import("blessed-contrib").grid,
+  info: SystemInfo,
+): blessed.Widgets.BoxElement {
+  const box = grid.set(0, 0, 11, 12, blessed.box, {
+    label: " {bold}{cyan-fg}System Info{/cyan-fg} ",
+    border: { type: "line", fg: "cyan" },
+    style: {
+      fg: "green",
+      bg: "black",
+      border: { fg: "cyan" },
+    },
+    tags: true,
+    scrollable: true,
+    content: formatSystemInfoContent(info),
+  }) as blessed.Widgets.BoxElement;
+
+  return box;
 }

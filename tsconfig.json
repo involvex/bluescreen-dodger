@@ -10,8 +10,10 @@
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
     "allowSyntheticDefaultImports": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
     "types": ["bun-types", "@types/blessed"]
   },
-  "include": ["src/**/*", "scripts/**/*"],
+  "include": ["src/**/*", "bin/**/*", "scripts/**/*"],
   "exclude": ["node_modules"]
 }
